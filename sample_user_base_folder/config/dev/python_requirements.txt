@@ -1,0 +1,14 @@
+# Add here the list of Python libraries you want to install from PyPI
+
+psycopg[binary]==3.2.6  # Driver Python per PostgreSQL
+beartype==0.20.2
+jupyterlab==4.4.10
+numpy==2.1.3
+Faker==33.3.0
+pandas==2.2.3
+matplotlib==3.10.0
+seaborn==0.13.2
+SQLAlchemy==2.0.39
+scikit-learn==1.6.1
+psycopg2-binary==2.9.10
+

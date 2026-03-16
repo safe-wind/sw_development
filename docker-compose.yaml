@@ -1,0 +1,157 @@
+services:
+  dev:
+    tty: true
+    image: ${COMPOSE_PROJECT_NAME}_dev
+    build: 
+      context: ./dev
+      additional_contexts: 
+        - basefolder=${USER_BASE_FOLDER}        
+      args:
+         - CONFIG_PATH=${CONFIG_PATH}    
+    env_file: .env
+    container_name: ${COMPOSE_PROJECT_NAME}_dev
+    volumes:
+      - ${USER_BASE_FOLDER}:/home/
+    networks:
+      - network
+    restart: unless-stopped
+    ports:
+      - ${NODEJS_EXPOSED_PORTS}:${NODEJS_EXPOSED_PORTS}
+      - ${AUTO_MAPPED_PORTS}:${AUTO_MAPPED_PORTS}
+
+  postgresql:
+    image: ${COMPOSE_PROJECT_NAME}_postgresql
+    build: ./postgresql
+    container_name: ${COMPOSE_PROJECT_NAME}_postgresql
+    environment:
+      - POSTGRES_DB=postgres
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - ${POSTGRESQL_EXPOSED_PORT}:5432
+    volumes:
+      - sw_development_config_postgresql:/var/lib/postgresql/data
+      - ${USER_BASE_FOLDER}:/home/
+    networks:
+      - network
+    restart: unless-stopped
+
+  pgadmin:
+    container_name: ${COMPOSE_PROJECT_NAME}_pgadmin
+    image: dpage/pgadmin4:latest
+    user: root
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@pgadmin.org}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+    volumes:
+      - sw_development_config_pgadmin:/var/lib/pgadmin
+      - ${USER_BASE_FOLDER}:/home/
+    ports:
+      - "${PGADMIN_EXPOSED_PORT}:80"
+    networks:
+      - network
+    restart: unless-stopped
+
+  metabase:
+    image: metabase/metabase:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_metabase
+    restart: unless-stopped
+    depends_on:
+      - postgresql
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase
+      MB_DB_PORT: 5432
+      MB_DB_USER: postgres
+      MB_DB_PASS: postgres
+      MB_DB_HOST: postgresql
+      MB_JETTY_PORT: 3000
+    ports:
+      - "${METABASE_EXPOSED_PORT:-3100}:3000"
+    networks:
+      - network
+
+  dataiku:
+    image: dataiku/dss:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_dataiku
+    restart: unless-stopped
+    depends_on:
+      - postgresql
+    ports:
+      - "${DATAIKU_EXPOSED_PORT:-10000}:10000"
+    volumes:
+      - sw_development_config_dataiku:/home/dataiku/dss
+      - ${USER_BASE_FOLDER}:/shared
+    networks:
+      - network
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_n8n
+    restart: unless-stopped
+    depends_on:
+      - postgresql
+    ports:
+      - "${N8N_EXPOSED_PORT:-5678}:5678"
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgresql
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=postgres
+      - DB_POSTGRESDB_PASSWORD=postgres
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=Europe/Rome
+      - TZ=Europe/Rome
+    volumes:
+      - sw_development_config_n8n:/home/node/.n8n
+      - ${USER_BASE_FOLDER}:/shared
+    networks:
+      - network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_EXPOSED_PORT:-11434}:11434"
+    volumes:
+      - sw_development_config_ollama:/root/.ollama
+      - ${USER_BASE_FOLDER}:/home/
+    networks:
+      - network
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: ${COMPOSE_PROJECT_NAME}_openwebui
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    ports:
+      - "${OPENWEBUI_EXPOSED_PORT:-3101}:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - RAG_EMBEDDING_ENGINE=ollama
+      - RAG_EMBEDDING_MODEL=embeddinggemma
+      - RAG_TOP_K=4
+      - CHUNK_SIZE=1000
+      - CHUNK_OVERLAP=100
+    volumes:
+      - sw_development_config_openwebui:/app/backend/data
+    networks:
+      - network
+
+volumes:
+  sw_development_config_postgresql:
+  sw_development_config_pgadmin:
+  sw_development_config_dataiku:
+  sw_development_config_n8n:
+  sw_development_config_ollama:
+  sw_development_config_openwebui:
+
+networks:
+  network:
+    driver: bridge
